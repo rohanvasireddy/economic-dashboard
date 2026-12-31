@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#103a3a">
+  <meta name="description" content="Compare a decade of U.S. inflation, interest rates, unemployment, real output and consumer sentiment in an interactive FRED data snapshot.">
+  <meta property="og:title" content="U.S. Economic Indicators">
+  <meta property="og:description" content="Explore five indicators from an archived FRED snapshot. Inspect each observation and compare rates over time.">
+  <meta property="og:image" content="https://rohanvasireddy.github.io/economic-dashboard/web/preview.png">
+  <title>U.S. Economic Indicators · Rohan Vasireddy</title>
+  <link rel="icon" href="web/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="web/styles.css">
+  <script src="web/dashboard.js" defer></script>
+</head>
+<body>
+  <a href="#indicators" class="skip">Skip to indicators</a>
+  <header><div class="wrap nav">
+    <a class="brand" href="./"><img src="web/mark.svg" width="34" height="34" alt="">Economic Dashboard</a>
+    <nav aria-label="Resources"><a href="#sources">Data notes</a>
+    <a href="https://github.com/rohanvasireddy/economic-dashboard">GitHub ↗</a>
+    <a class="primary" href="outputs/reports/economic_summary.xlsx" download><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Excel workbook</a></nav>
+  </div></header>
+  <main class="wrap">
+    <div class="intro"><div><p class="eyebrow">United States &nbsp; / &nbsp; Macroeconomics</p>
+      <h1>U.S. economic indicators</h1></div>
+      <p class="vintage"><span></span>Archived data &nbsp;·&nbsp; <b id="period">FRED</b></p>
+    </div>
+    <div id="status" role="status">Loading the five saved series…</div>
+    <noscript>This dashboard requires JavaScript. Download the Excel workbook above to view the data.</noscript>
+    <section id="explorer" hidden>
+      <div id="indicators" aria-label="Choose an indicator" role="group"></div>
+      <div class="frame">
+        <article class="plot">
+          <div class="line"><h2 id="chartTitle"></h2>
+            <div id="ranges" role="group" aria-label="Chart time range">
+              <button data-years="1">1Y</button><button data-years="3">3Y</button><button data-years="5">5Y</button><button data-years="0">All</button>
+            </div>
+          </div>
+          <div class="legend"><span id="key"></span><label id="compareLabel"><input type="checkbox" id="compare" checked> <span id="compareName"></span></label></div>
+          <div id="chartBox"><svg id="chart" role="img" aria-labelledby="chartTitle" aria-describedby="caption"></svg>
+            <input type="range" id="cursor" aria-label="Inspect a date on the chart" min="0" value="0">
+            <div id="tip" hidden></div>
+          </div>
+          <div class="line sub"><p id="caption"></p><button id="csv">Download CSV ↓</button></div>
+        </article>
+        <aside aria-label="Selected period summary">
+          <p class="eyebrow" id="windowLabel"></p><h2 id="insight"></h2>
+          <p id="insightText"></p>
+          <dl id="stats"></dl>
+          <a id="fred" href="https://fred.stlouisfed.org/">View source series ↗</a>
+        </aside>
+      </div>
+      <details id="dataPanel"><summary>View observations <span id="obsCount"></span></summary>
+        <div class="scroll"><table><thead id="head"></thead><tbody id="records"></tbody></table></div>
+      </details>
+    </section>
+    <section id="sources"><p class="eyebrow">Data notes</p><h2>How to read the series</h2>
+      <div class="sources">
+        <div><h3>Dates and gaps</h3><p>Cards show the last available observation for each series. Lines break where a month is missing. Real GDP stays quarterly. The October 2025 CPI and unemployment observations are missing from this snapshot.</p></div>
+        <div><h3>Inflation and rates</h3><p>Inflation is the percentage change in seasonally adjusted CPI from the same month a year earlier. A missing comparison month leaves a gap. The effective federal funds rate is a monthly average.</p></div>
+        <div><h3>Scope and credit</h3><p>The five series come from FRED at the Federal Reserve Bank of St. Louis. The series links open the original source pages, which may reflect later revisions. Comparisons describe the sample and do not establish causation.</p></div>
+      </div>
+      <div class="source-links"><a href="data/processed/master_data.csv" download>Master CSV ↓</a><a href="outputs/reports/analysis_summary.txt">R analysis ↗</a><a href="https://github.com/rohanvasireddy/economic-dashboard#reproduce-the-analysis">Reproduce the analysis ↗</a></div>
+    </section>
+  </main>
+  <footer><div class="wrap line"><strong>Rohan Vasireddy</strong><span>Independent research &nbsp;·&nbsp; FRED data snapshot</span></div></footer>
+</body></html>

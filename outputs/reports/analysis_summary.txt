@@ -1,0 +1,71 @@
+=============================================================
+ECONOMIC DASHBOARD — ANALYSIS SUMMARY
+Archived FRED observations. Quarterly GDP repeats within its quarter only.
+=============================================================
+
+Loading master_data.csv...
+
+Rows loaded : 120
+Date range  : 2016-04-01 to 2026-03-01
+
+=============================================================
+SUMMARY STATISTICS (5 main indicators)
+=============================================================
+
+GDP           min=19062.709  max=24055.749  mean=21409.062  median=21082.134  sd=1540.679
+UNRATE        min=3.4        max=14.8       mean=4.57       median=4.1        sd=1.731
+CPI           min=238.992    max=330.293    mean=277.359    median=264.961    sd=29.306
+FEDFUNDS      min=0.05       max=5.33       mean=2.273      median=1.825      sd=1.905
+SENTIMENT     min=50         max=101.4      mean=78.967     median=78.1       sd=16.06
+
+=============================================================
+CORRELATION MATRIX (complete months across all five series)
+=============================================================
+
+              gdp  unrate     cpi fedfunds sentiment
+gdp        1.0000 -0.3293  0.9762   0.7607   -0.7843
+unrate    -0.3293  1.0000 -0.2419  -0.4298   -0.0183
+cpi        0.9762 -0.2419  1.0000   0.7871   -0.8461
+fedfunds   0.7607 -0.4298  0.7871   1.0000   -0.4510
+sentiment -0.7843 -0.0183 -0.8461  -0.4510    1.0000
+
+Complete months used for correlations: 116
+The matrix compares levels. CPI measures the price index here.
+A negative correlation means the two series tended to move in opposite directions.
+Common trends and repeated quarterly values limit the interpretation.
+
+=============================================================
+LINEAR REGRESSION: unrate ~ gdp + cpi + fedfunds
+=============================================================
+
+
+Call:
+lm(formula = unrate ~ gdp + cpi + fedfunds, data = reg_df)
+
+Residuals:
+    Min      1Q  Median      3Q     Max
+-2.9108 -0.7756 -0.0422  0.5056  6.2166
+
+Coefficients:
+              Estimate Std. Error t value Pr(>|t|)
+(Intercept) 17.7430598  3.1579210   5.619 1.42e-07 ***
+gdp         -0.0024003  0.0003833  -6.262 7.21e-09 ***
+cpi          0.1432009  0.0216168   6.625 1.26e-09 ***
+fedfunds    -0.6138919  0.1073901  -5.716 9.14e-08 ***
+---
+Signif. codes:  0 ‘***’ 0.001 ‘**’ 0.01 ‘*’ 0.05 ‘.’ 0.1 ‘ ’ 1
+
+Residual standard error: 1.359 on 112 degrees of freedom
+Multiple R-squared:  0.4142,	Adjusted R-squared:  0.3985
+F-statistic:  26.4 on 3 and 112 DF,  p-value: 5.45e-13
+
+
+Model sample: 116 complete months.
+The model accounts for 41.4% of the in-sample variation in unemployment.
+The coefficients describe associations in levels. Trends, serial dependence and
+repeated quarterly GDP values limit inference from conventional standard errors.
+These estimates do not establish policy effects or forecast accuracy.
+
+=============================================================
+END OF REPORT
+=============================================================
