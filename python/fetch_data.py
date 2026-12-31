@@ -4,17 +4,17 @@
 # =============================================================================
 
 import os
-from datetime import datetime, timedelta
-import pandas as pd
-from fredapi import Fred
+from datetime import date
 
 # -----------------------------------------------------------------------------
 # CONFIGURATION
-# Your FRED API key and the date range (last 10 years from today)
+# Fetch a rolling ten-year window, including the current calendar month.
+# Supply the API key via the environment only when refreshing the snapshot.
 # -----------------------------------------------------------------------------
-FRED_API_KEY = "ba5c27a60a2c5953b51eb33f7ec50354"
-END_DATE = datetime.today().strftime("%Y-%m-%d")
-START_DATE = (datetime.today() - timedelta(days=365 * 10)).strftime("%Y-%m-%d")
+today = date.today()
+END_DATE = today.isoformat()
+year, month = divmod(today.year * 12 + today.month - 1 - 119, 12)
+START_DATE = date(year, month + 1, 1).isoformat()
 
 # Path to the folder where raw CSVs will be saved
 RAW_DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "raw")
@@ -37,6 +37,8 @@ INDICATORS = [
 # -----------------------------------------------------------------------------
 def fetch_and_save(fred, series_id, indicator_name):
     """Download one series from FRED and save it as a CSV."""
+
+    import pandas as pd
 
     # Pull the time series from FRED between our start and end dates
     series = fred.get_series(series_id, observation_start=START_DATE, observation_end=END_DATE)
@@ -64,17 +66,33 @@ def fetch_and_save(fred, series_id, indicator_name):
 
 
 def main():
+    api_key = os.environ.get("FRED_API_KEY", "").strip()
+    if not api_key:
+        raise SystemExit(
+            "Set FRED_API_KEY in your environment to refresh the data. "
+            "You can use the bundled CSVs offline without a key."
+        )
+
+    from fredapi import Fred
+
     # Make sure the output directory exists before writing anything
     os.makedirs(RAW_DATA_DIR, exist_ok=True)
 
     # Connect to the FRED API with our key
-    fred = Fred(api_key=FRED_API_KEY)
+    fred = Fred(api_key=api_key)
 
     print(f"\nFetching data from {START_DATE} to {END_DATE}\n")
 
     # Loop through every indicator and fetch it
     for series_id, indicator_name, _ in INDICATORS:
-        fetch_and_save(fred, series_id, indicator_name)
+        try:
+            fetch_and_save(fred, series_id, indicator_name)
+        except Exception as exc:
+            # HTTP exceptions may include the credential in a request URL.
+            raise SystemExit(
+                f"Could not refresh {series_id} ({type(exc).__name__}). "
+                "Check the API key, network connection and output directory."
+            ) from None
 
     print("\nAll indicators downloaded successfully.\n")
 
