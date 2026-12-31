@@ -20,3 +20,11 @@ venv/
 # data/raw/
 # data/processed/
 # database/
+
+# Local refresh configuration
+.env.*
+!.env.example
+.Renviron
+*.db-journal
+*.db-wal
+*.db-shm

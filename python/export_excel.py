@@ -1,7 +1,6 @@
 # =============================================================================
 # export_excel.py
-# Builds a formatted 4-sheet Excel workbook from master_data.csv and the
-# SQLite database. Uses openpyxl for all formatting.
+# Builds a formatted 4-sheet Excel workbook from master_data.csv. Uses openpyxl for all formatting.
 # =============================================================================
 
 import os
@@ -13,7 +12,6 @@ from openpyxl.styles import (
 )
 from openpyxl.utils import get_column_letter
 from openpyxl.formatting.rule import ColorScaleRule, CellIsRule
-from openpyxl.styles.fills import PatternFill
 
 # -----------------------------------------------------------------------------
 # PATHS
@@ -85,8 +83,12 @@ def write_dataframe(ws, df, start_row=1, index=False):
     for r_idx, row in enumerate(df.itertuples(index=index), start_row + 1):
         for c_idx, val in enumerate(row, 1):
             # Convert numpy types to native Python so openpyxl is happy
-            if isinstance(val, (np.integer,)):  val = int(val)
-            elif isinstance(val, (np.floating,)): val = None if np.isnan(val) else float(val)
+            if pd.isna(val):
+                val = None
+            elif isinstance(val, np.integer):
+                val = int(val)
+            elif isinstance(val, np.floating):
+                val = float(val)
             ws.cell(row=r_idx, column=c_idx, value=val)
     return len(cols), len(df)
 
@@ -211,7 +213,7 @@ def build_sheet4(wb, df):
     # Column headers
     headers = [
         "Indicator", "Min", "Max", "Mean", "Median", "Std Dev",
-        "All-Time High", "ATH Date", "All-Time Low", "ATL Date"
+        "Sample high", "High date", "Sample low", "Low date"
     ]
     for c_idx, h in enumerate(headers, 1):
         ws.cell(row=1, column=c_idx, value=h)
@@ -269,6 +271,24 @@ def main():
     build_sheet3(wb, df)
     build_sheet4(wb, df)
 
+    # Show units explicitly. YoY values are already in percentage units.
+    for ws in wb:
+        ws.sheet_view.showGridLines = False
+        ws.row_dimensions[1].height = 23
+        if ws.title in ("Raw Data", "Year over Year Changes"):
+            ws.auto_filter.ref = ws.dimensions
+            ws.freeze_panes = "B2"
+            for row in ws.iter_rows(min_row=2):
+                row[0].number_format = "mmm yyyy"
+                for cell in row[1:]:
+                    if ws.cell(1, cell.column).value.endswith("_yoy"):
+                        cell.number_format = '0.0000"%"'
+        if ws.title == "Key Statistics":
+            ws.freeze_panes = "B2"
+            for row in ws.iter_rows(min_row=2):
+                for col in (8, 10):
+                    row[col - 1].number_format = "@"
+    wb.active = wb["Key Statistics"]
     wb.save(OUT_PATH)
     print(f"\nWorkbook saved to: {OUT_PATH}")
     print(f"Sheets: {wb.sheetnames}")

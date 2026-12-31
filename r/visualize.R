@@ -4,23 +4,19 @@
 # outputs/charts/ using ggplot2.
 # =============================================================================
 
-# --- Auto-install required packages ------------------------------------------
-if (!require("readr"))    install.packages("readr",    repos = "https://cloud.r-project.org")
-if (!require("dplyr"))    install.packages("dplyr",    repos = "https://cloud.r-project.org")
-if (!require("tidyr"))    install.packages("tidyr",    repos = "https://cloud.r-project.org")
-if (!require("ggplot2"))  install.packages("ggplot2",  repos = "https://cloud.r-project.org")
-if (!require("scales"))   install.packages("scales",   repos = "https://cloud.r-project.org")
-if (!require("reshape2")) install.packages("reshape2", repos = "https://cloud.r-project.org")
-
 library(readr)
 library(dplyr)
 library(tidyr)
 library(ggplot2)
 library(scales)
-library(reshape2)
 
-# --- Paths -------------------------------------------------------------------
-base_dir    <- file.path(Sys.getenv("HOME"), "Desktop", "economic-dashboard")
+# Resolve the project from the script when invoked via Rscript.
+script <- grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE)
+base_dir <- if (length(script)) {
+  dirname(dirname(normalizePath(sub("^--file=", "", script[1]))))
+} else {
+  getwd()
+}
 data_path   <- file.path(base_dir, "data", "processed", "master_data.csv")
 charts_dir  <- file.path(base_dir, "outputs", "charts")
 dir.create(charts_dir, recursive = TRUE, showWarnings = FALSE)
@@ -33,15 +29,18 @@ df$date <- as.Date(df$date)
 # A reusable data frame of recession bands drawn as semi-transparent red rects.
 recession_bands <- data.frame(
   xmin = as.Date(c("2007-12-01", "2020-02-01")),
-  xmax = as.Date(c("2009-06-01", "2020-04-01")),
+  xmax = as.Date(c("2009-07-01", "2020-05-01")),
   ymin = -Inf,
   ymax =  Inf
 )
 
+recession_bands <- recession_bands %>%
+  filter(xmax >= min(df$date), xmin <= max(df$date))
+
 recession_shade <- geom_rect(
   data = recession_bands,
   aes(xmin = xmin, xmax = xmax, ymin = ymin, ymax = ymax),
-  fill = "#FF000020", color = NA, inherit.aes = FALSE
+  fill = "#CD773729", color = NA, inherit.aes = FALSE
 )
 
 # Shared clean theme for all charts
@@ -50,7 +49,10 @@ theme_econ <- theme_minimal(base_size = 13) +
     plot.title    = element_text(face = "bold", size = 15),
     plot.subtitle = element_text(color = "grey50", size = 11),
     axis.title    = element_text(size = 11),
-    legend.position = "bottom"
+    legend.position = "bottom",
+    panel.grid.minor = element_blank(),
+    plot.caption = element_text(size = 9, color = "grey40", hjust = 0),
+    plot.margin = margin(14, 20, 10, 14)
   )
 
 cat("Generating charts...\n\n")
@@ -64,7 +66,6 @@ cat("Generating charts...\n\n")
 ts_long <- df %>%
   select(date, gdp, unrate, cpi, fedfunds, sentiment) %>%
   pivot_longer(-date, names_to = "indicator", values_to = "value") %>%
-  filter(!is.na(value)) %>%
   mutate(indicator = recode(indicator,
     gdp      = "GDP (Real, $B)",
     unrate   = "Unemployment Rate (%)",
@@ -75,12 +76,13 @@ ts_long <- df %>%
 
 p1 <- ggplot(ts_long, aes(x = date, y = value)) +
   recession_shade +
-  geom_line(color = "#2166AC", linewidth = 0.7) +
+  geom_line(color = "#15567A", linewidth = 0.7, na.rm = TRUE) +
   facet_wrap(~ indicator, scales = "free_y", ncol = 1) +
   scale_x_date(date_breaks = "2 years", date_labels = "%Y") +
   labs(
-    title    = "U.S. Economic Indicators (2016–2026)",
-    subtitle = "Shaded areas = NBER recession periods",
+    caption = "Source  |  FRED, Federal Reserve Bank of St. Louis",
+    title    = sprintf("U.S. economic indicators  |  %s to %s", format(min(df$date), "%b %Y"), format(max(df$date), "%b %Y")),
+    subtitle = "Shading marks recession periods. GDP repeats within each observed quarter. Gaps indicate missing data.",
     x = NULL, y = NULL
   ) +
   theme_econ +
@@ -103,7 +105,7 @@ cor_data <- df %>%
 cor_mat  <- round(cor(cor_data), 3)
 
 # Melt the matrix into long format: (Var1, Var2, value) rows
-cor_melt <- melt(cor_mat)
+cor_melt <- as.data.frame(as.table(cor_mat))
 names(cor_melt) <- c("Var1", "Var2", "correlation")
 
 # Pretty labels
@@ -119,12 +121,13 @@ p2 <- ggplot(cor_melt, aes(x = Var1, y = Var2, fill = correlation)) +
   geom_text(aes(label = sprintf("%.2f", correlation)),
             size = 4.5, fontface = "bold") +
   scale_fill_gradient2(
-    low  = "#D73027", mid = "white", high = "#4575B4",
+    low  = "#BC4929", mid = "white", high = "#4575B4",
     midpoint = 0, limits = c(-1, 1), name = "Correlation"
   ) +
   labs(
+    caption = "Source  |  FRED, Federal Reserve Bank of St. Louis",
     title    = "Correlation Matrix — Economic Indicators",
-    subtitle = "Red = negative  |  Blue = positive",
+    subtitle = sprintf("Levels across %d complete months. Red indicates a negative correlation.", nrow(cor_data)),
     x = NULL, y = NULL
   ) +
   theme_econ +
@@ -135,7 +138,7 @@ p2 <- ggplot(cor_melt, aes(x = Var1, y = Var2, fill = correlation)) +
   )
 
 ggsave(file.path(charts_dir, "correlation_heatmap.png"), p2,
-       width = 8, height = 7, dpi = 150)
+       width = 9, height = 7, dpi = 150)
 cat("  [OK] correlation_heatmap.png\n")
 
 # =============================================================================
@@ -149,12 +152,13 @@ scatter_df <- df %>%
 
 p3 <- ggplot(scatter_df, aes(x = gdp, y = unrate, color = Period)) +
   geom_point(alpha = 0.7, size = 2.5) +
-  geom_smooth(method = "lm", se = TRUE, color = "#333333",
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE, color = "#333333",
               linetype = "dashed", linewidth = 0.8) +
-  scale_color_manual(values = c("Expansion" = "#2166AC", "Recession" = "#D73027")) +
+  scale_color_manual(values = c("Expansion" = "#15567A", "Recession" = "#BC4929")) +
   scale_x_continuous(labels = comma) +
   labs(
-    title    = "GDP vs. Unemployment Rate",
+    caption = "Source  |  FRED, Federal Reserve Bank of St. Louis",
+    title    = "Real GDP and unemployment",
     subtitle = "Each point = one month  |  Dashed line = linear trend",
     x = "Real GDP (Chained 2017 $B)",
     y = "Unemployment Rate (%)",
@@ -191,12 +195,13 @@ p4 <- ggplot(yearly, aes(x = factor(year), y = value,
             position = position_dodge(width = 0.7),
             vjust = -0.4, size = 3, fontface = "bold") +
   scale_fill_manual(values = c(
-    "Unemployment (%)"    = "#2166AC",
-    "CPI YoY Change (%)" = "#D73027"
+    "Unemployment (%)"    = "#15567A",
+    "CPI YoY Change (%)" = "#BC4929"
   )) +
   labs(
+    caption = "Source  |  FRED, Federal Reserve Bank of St. Louis",
     title = "Yearly Averages — Unemployment & Inflation",
-    subtitle = "Bars show annual mean; labels show exact value",
+    subtitle = "Means use available months only. The first and last years may be partial.",
     x = "Year", y = "Percent (%)", fill = NULL
   ) +
   theme_econ +
@@ -214,7 +219,6 @@ cat("  [OK] yearly_averages.png\n")
 # Build a long dataframe with just the two series
 fed_cpi <- df %>%
   select(date, fedfunds, cpi_yoy) %>%
-  filter(!is.na(cpi_yoy)) %>%
   rename(
     `Federal Funds Rate (%)` = fedfunds,
     `CPI YoY Change (%)`     = cpi_yoy
@@ -223,14 +227,15 @@ fed_cpi <- df %>%
 
 p5 <- ggplot(fed_cpi, aes(x = date, y = value, color = series)) +
   recession_shade +
-  geom_line(linewidth = 0.9) +
+  geom_line(linewidth = 0.9, na.rm = TRUE) +
   geom_hline(yintercept = 0, linetype = "dotted", color = "grey60") +
   scale_color_manual(values = c(
-    "Federal Funds Rate (%)" = "#1A9850",
-    "CPI YoY Change (%)"     = "#D73027"
+    "Federal Funds Rate (%)" = "#087A70",
+    "CPI YoY Change (%)"     = "#BC4929"
   )) +
   scale_x_date(date_breaks = "1 year", date_labels = "%Y") +
   labs(
+    caption = "Source  |  FRED, Federal Reserve Bank of St. Louis",
     title    = "Federal Funds Rate vs. CPI Inflation",
     subtitle = "Shaded areas = NBER recession periods  |  Dotted line = 0%",
     x = NULL, y = "Percent (%)", color = NULL

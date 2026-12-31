@@ -38,14 +38,23 @@ def get_engine():
 # -----------------------------------------------------------------------------
 # LOAD CSVs INTO INDIVIDUAL TABLES
 # Each series gets its own table named after the series ID.
-# if_exists="replace" drops and recreates the table on every run (idempotent).
+# Replace each table with the bundled source rows on every run.
 # -----------------------------------------------------------------------------
 def load_individual_tables(engine):
     print("Loading individual indicator tables...")
     for series_id, table_name in SERIES.items():
         csv_path = os.path.join(RAW_DIR, f"{series_id}.csv")
         df = pd.read_csv(csv_path)
-        df.to_sql(table_name, engine, if_exists="replace", index=False)
+        records = df[["date", "value", "indicator_name"]].to_dict("records")
+        with engine.begin() as conn:
+            # Table names come only from SERIES. Bind all observation values.
+            conn.execute(sa.text(f"DROP TABLE IF EXISTS {table_name}"))
+            conn.execute(sa.text(f"""CREATE TABLE {table_name} (
+                date TEXT PRIMARY KEY, value REAL NOT NULL, indicator_name TEXT NOT NULL
+            )"""))
+            conn.execute(sa.text(
+                f"INSERT INTO {table_name} VALUES (:date, :value, :indicator_name)"
+            ), records)
         print(f"  [OK] {series_id} -> table '{table_name}' ({len(df)} rows)")
     print()
 
@@ -97,7 +106,7 @@ def create_views(engine):
                 a.date,
                 a.value AS current_value,
                 b.value AS prior_year_value,
-                ROUND(((a.value - b.value) / b.value) * 100, 4) AS yoy_pct_change
+                ROUND(((a.value - b.value) / NULLIF(b.value, 0)) * 100, 4) AS yoy_pct_change
             FROM all_indicators a
             JOIN all_indicators b
               ON  a.indicator_name = b.indicator_name
@@ -107,27 +116,23 @@ def create_views(engine):
             ORDER BY a.indicator_name, a.date
         """,
 
-        # Recession context: months where unemployment > 6% AND GDP is shrinking YoY.
-        # GDP is quarterly so we match on year + quarter using strftime.
+        # A screening rule distinct from the NBER dates in the processed CSV.
+        # Match the prior quarter one calendar year earlier before applying
+        # each quarterly observation to the corresponding labor months.
         "recession_context": """
             SELECT
                 u.date,
-                u.value  AS unemployment_rate,
-                g.value  AS gdp_value,
+                u.value AS unemployment_rate,
+                g.value AS gdp_value,
                 CASE
-                    WHEN u.value > 6 AND g.value <
-                         LAG(g.value, 1) OVER (ORDER BY g.date)
-                    THEN 1 ELSE 0
+                    WHEN g.value IS NULL OR prior.value IS NULL THEN NULL
+                    WHEN u.value > 6 AND g.value < prior.value THEN 1
+                    ELSE 0
                 END AS recession_flag
             FROM unrate u
             LEFT JOIN gdpc1 g
-              ON strftime('%Y', u.date) = strftime('%Y', g.date)
-              AND (
-                    (strftime('%m', u.date) IN ('01','02','03') AND strftime('%m', g.date) = '01') OR
-                    (strftime('%m', u.date) IN ('04','05','06') AND strftime('%m', g.date) = '04') OR
-                    (strftime('%m', u.date) IN ('07','08','09') AND strftime('%m', g.date) = '07') OR
-                    (strftime('%m', u.date) IN ('10','11','12') AND strftime('%m', g.date) = '10')
-              )
+              ON u.date >= g.date AND u.date < date(g.date, '+3 months')
+            LEFT JOIN gdpc1 prior ON prior.date = date(g.date, '-1 year')
             ORDER BY u.date
         """,
     }

@@ -1,8 +1,5 @@
-pandas
-requests
-sqlalchemy
-fredapi
-openpyxl
-xlsxwriter
-matplotlib
-seaborn
+pandas>=2.1,<4
+numpy>=1.24
+SQLAlchemy>=1.4,<3
+fredapi>=0.5,<1
+openpyxl>=3.0,<4

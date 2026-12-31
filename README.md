@@ -1,144 +1,74 @@
-# US Economic Indicator Dashboard
+# U.S. Economic Indicators
 
-A fully automated data pipeline that pulls 5 key U.S. economic indicators from the FRED API, cleans and enriches them, loads them into a SQLite database, runs statistical analysis in R, generates publication-quality charts, and exports a formatted Excel workbook — all from a single reproducible workflow. The dashboard covers the last 10 years of macroeconomic data so trends, shocks, and policy responses are visible in one place.
+**[Open the dashboard](https://rohanvasireddy.github.io/economic-dashboard/)** · [Download Excel](https://rohanvasireddy.github.io/economic-dashboard/outputs/reports/economic_summary.xlsx) · [View the data](data/processed/master_data.csv) · [Read the R analysis](outputs/reports/analysis_summary.txt)
 
----
+How did inflation, interest rates and the labor market move through the same economic cycle?
 
-## Why This Project
+I joined **516 observations from five FRED series** into a monthly dataset spanning April 2016 through March 2026. The dashboard lets you switch indicators, compare rates, inspect individual dates and export the selected window. This is a fixed historical snapshot.
 
-The last decade of U.S. economic history is one of the most dramatic on record. The COVID-19 shock in early 2020 sent unemployment surging to 14.8% in a single month — a level not seen since the Great Depression — before an equally rapid recovery compressed joblessness back below 4% within two years. That recovery, combined with supply-chain disruptions and massive fiscal stimulus, ignited the worst inflation episode in 40 years: CPI growth hit 8% in 2022. The Federal Reserve responded with the most aggressive rate-hiking cycle since the 1980s, raising the federal funds rate by as much as 0.70 percentage points in a single month. This project lets you see all of those forces — unemployment, inflation, GDP, interest rates, and consumer sentiment — in one unified dataset and explore how they interact.
+[![U.S. Economic Indicators. Year-over-year CPI inflation and the effective federal funds rate on a shared percentage scale.](web/preview.png)](https://rohanvasireddy.github.io/economic-dashboard/)
 
----
+## Three views of the cycle
 
-## Tech Stack
+| Explore | What stands out in the snapshot |
+| --- | --- |
+| [Inflation and interest rates](https://rohanvasireddy.github.io/economic-dashboard/) | Annual CPI growth peaked at 8.98% in June 2022. The effective federal funds rate first reached its sample high of 5.33% in August 2023, 14 months later. |
+| [Employment](https://rohanvasireddy.github.io/economic-dashboard/?series=unrate&compare=0) | The unemployment rate fell from 14.8% in April 2020 to 3.4% in April 2023, a change of 11.4 percentage points. |
+| [Real output](https://rohanvasireddy.github.io/economic-dashboard/?series=gdp_yoy) | Real GDP fell 7.40% year over year in Q2 2020 and grew 12.39% in Q2 2021. The rebound uses the depressed 2020 quarter as its baseline. |
 
-| Layer | Tools |
-|---|---|
-| Data collection | Python, FRED API, `fredapi` |
-| Data storage | SQLite, SQLAlchemy |
-| Data processing | Python, pandas |
-| Statistical analysis | R, `readr`, `dplyr`, `corrplot` |
-| Visualization | R, `ggplot2` |
-| Reporting | Python, `openpyxl`, Excel |
-| Query layer | SQL (views inside SQLite) |
+The comparisons describe timing. They cannot isolate the effect of policy or establish what caused a change.
 
-**Full stack:** `Python` | `R` | `SQL` | `Excel` | `FRED API` | `SQLite` | `ggplot2`
+## From raw data to the dashboard
 
----
+| Stage | Files | Method |
+| --- | --- | --- |
+| Collect | [Raw observations](data/raw/) · [FRED client](python/fetch_data.py) | Keep one dated CSV per series. |
+| Store | [SQL loader](python/load_to_sql.py) · [SQLite database](database/economic_data.db) | Reconcile source records with individual series tables and SQL views. |
+| Align | [Calendar logic](python/clean_data.py) · [Master table](data/processed/master_data.csv) | Match the same calendar month a year earlier and use complete rolling windows. |
+| Analyze | [R analysis](r/analyze.R) · [Five figures](outputs/charts/) | Compare distributions, correlations and an exploratory unemployment regression. |
+| Present | [Chart code](web/dashboard.js) · [Excel export](python/export_excel.py) | Read the same published data in a browser or a four-sheet workbook. |
 
-## Project Structure
+## Data notes
 
-```
-economic-dashboard/
-├── data/
-│   ├── raw/                  # One CSV per FRED series (GDPC1, UNRATE, etc.)
-│   └── processed/            # master_data.csv — cleaned wide dataframe
-├── database/
-│   └── economic_data.db      # SQLite database with tables + views
-├── python/
-│   ├── fetch_data.py         # Pull data from FRED API → data/raw/
-│   ├── clean_data.py         # Clean, enrich, and pivot → master_data.csv
-│   ├── load_to_sql.py        # Load CSVs into SQLite, create views, run queries
-│   └── export_excel.py       # Export formatted 4-sheet Excel workbook
-├── r/
-│   ├── analyze.R             # Summary stats, correlation matrix, regression
-│   └── visualize.R           # 5 ggplot2 charts saved to outputs/charts/
-├── outputs/
-│   ├── charts/               # 5 PNG charts (1200x800)
-│   └── reports/              # analysis_summary.txt + economic_summary.xlsx
-├── requirements.txt
-├── .gitignore
-└── README.md
+The monthly sources are [CPI](https://fred.stlouisfed.org/series/CPIAUCSL), [unemployment](https://fred.stlouisfed.org/series/UNRATE), [effective federal funds rate](https://fred.stlouisfed.org/series/FEDFUNDS) and [consumer sentiment](https://fred.stlouisfed.org/series/UMCSENT). [Real GDP](https://fred.stlouisfed.org/series/GDPC1) is quarterly. All five series are distributed by FRED, Federal Reserve Bank of St. Louis.
+
+- **Frequency.** The master table repeats GDP only within the observed quarter. The dashboard plots each quarter once and compares it with the same quarter one year earlier.
+- **Coverage.** October 2025 has no CPI or unemployment reading in the archive. Sentiment ends in February 2026 and GDP ends in Q4 2025. A blank cell represents unavailable data.
+- **Interpretation.** The CPI level is a price index. Inflation on the chart is its annual percentage change. Common trends and repeated quarterly values limit the interpretation of the regression and correlations.
+
+## Reproduce the analysis
+
+To explore the bundled snapshot locally, run this command in the repository root and visit [the dashboard](http://127.0.0.1:8060/).
+
+```sh
+python3 -m http.server 8060 --bind 127.0.0.1
 ```
 
----
+Verify the archived outputs with Python 3 and a current Node.js runtime. These checks run without network access.
 
-## How to Run
-
-> Run these commands in order from the project root directory.
-
-**1. Install Python dependencies**
-```bash
-pip install -r requirements.txt
+```sh
+python3 tests/verify_snapshot.py
+node tests/dashboard.cjs
 ```
 
-**2. Fetch data from the FRED API**
-```bash
-python python/fetch_data.py
-```
+<details>
+<summary><strong>Rebuild SQLite, the master data, R reports and workbook</strong></summary>
 
-**3. Load data into SQLite and run analytical queries**
-```bash
-python python/load_to_sql.py
-```
+Use Python 3.10+ and R with <code>readr</code>, <code>dplyr</code>, <code>tidyr</code>, <code>ggplot2</code> and <code>scales</code>. Rebuilding replaces the derived files in your checkout. The five original CSVs are sufficient.
 
-**4. Clean, enrich, and build the master dataset**
-```bash
-python python/clean_data.py
-```
-
-**5. Run statistical analysis in R**
-```bash
+```sh
+python3 -m pip install -r requirements.txt
+python3 python/load_to_sql.py
+python3 python/clean_data.py
 Rscript r/analyze.R
-```
-
-**6. Generate all charts**
-```bash
 Rscript r/visualize.R
+python3 python/export_excel.py
+python3 tests/verify_snapshot.py
+node tests/dashboard.cjs
 ```
 
-**7. Export formatted Excel workbook**
-```bash
-python python/export_excel.py
-```
+For a different vintage, use a separate checkout. Set <code>FRED_API_KEY</code> in your local environment and run <code>python3 python/fetch_data.py</code> before rebuilding. Keep credentials outside the repository. Source revisions or a changed window will require new snapshot expectations in the tests.
 
----
+</details>
 
-## Key Findings
-
-**1. COVID Unemployment Shock — April 2020: 14.8%**
-The U.S. unemployment rate hit 14.8% in April 2020, the highest level in the 10-year dataset by a wide margin. The next four highest months (May–August 2020) represent the rapid but uneven recovery as the economy reopened.
-
-**2. 2022 Inflation Surge — 8.0% Annual Average**
-The CPI year-over-year change averaged 8.00% across 2022, the highest in 40 years. The dataset shows a clear ramp from near-target 2% inflation in 2019–2020 through the post-stimulus surge peaking in 2022, then a gradual cooling toward 2–3% by 2024–2025.
-
-**3. Fastest Fed Rate Hike — November 2022: +0.70pp**
-The Federal Reserve raised the federal funds rate by 0.70 percentage points in November 2022, the single largest monthly increase in the dataset. The entire top-10 fastest hikes occurred in 2022, confirming this as the most aggressive tightening cycle since the Volcker era.
-
----
-
-## Charts
-
-See `outputs/charts/` for all visualizations:
-
-| File | Description |
-|---|---|
-| `time_series.png` | All 5 indicators over time, faceted, recession-shaded |
-| `correlation_heatmap.png` | Pairwise correlation matrix with color scale |
-| `gdp_vs_unemployment.png` | Scatter plot of GDP vs unemployment, colored by recession |
-| `yearly_averages.png` | Side-by-side bar chart of unemployment and inflation by year |
-| `fed_vs_inflation.png` | Fed funds rate vs CPI inflation, dual line, recession-shaded |
-
----
-
-## Data Sources
-
-All economic data is sourced from the **Federal Reserve Bank of St. Louis (FRED)**:
-
-| Series ID | Indicator | Frequency |
-|---|---|---|
-| GDPC1 | Real GDP (Chained 2017 Dollars) | Quarterly |
-| UNRATE | Unemployment Rate | Monthly |
-| CPIAUCSL | Consumer Price Index (All Urban Consumers) | Monthly |
-| FEDFUNDS | Federal Funds Effective Rate | Monthly |
-| UMCSENT | University of Michigan: Consumer Sentiment | Monthly |
-
-Source: [FRED Economic Data](https://fred.stlouisfed.org/) — Federal Reserve Bank of St. Louis.
-
-Recession dates sourced from the **National Bureau of Economic Research (NBER)**.
-
----
-
-## License
-
-MIT License — free to use, modify, and distribute with attribution.
+**Rohan Vasireddy** · Independent project · Python, SQL, R, JavaScript and Excel

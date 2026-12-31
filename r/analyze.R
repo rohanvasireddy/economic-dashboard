@@ -5,18 +5,16 @@
 # file in outputs/reports/.
 # =============================================================================
 
-# --- Auto-install required packages if missing -------------------------------
-if (!require("readr"))    install.packages("readr",    repos = "https://cloud.r-project.org")
-if (!require("dplyr"))    install.packages("dplyr",    repos = "https://cloud.r-project.org")
-if (!require("corrplot")) install.packages("corrplot", repos = "https://cloud.r-project.org")
-
 library(readr)
 library(dplyr)
-library(corrplot)
 
-# --- Paths -------------------------------------------------------------------
-base_dir <- file.path(Sys.getenv("HOME"), "Desktop", "economic-dashboard")
-
+# Resolve the project from the script when invoked via Rscript.
+script <- grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE)
+base_dir <- if (length(script)) {
+  dirname(dirname(normalizePath(sub("^--file=", "", script[1]))))
+} else {
+  getwd()
+}
 data_path   <- file.path(base_dir, "data", "processed", "master_data.csv")
 report_path <- file.path(base_dir, "outputs", "reports", "analysis_summary.txt")
 dir.create(dirname(report_path), recursive = TRUE, showWarnings = FALSE)
@@ -26,7 +24,7 @@ sink(report_path, split = TRUE)   # split=TRUE echoes to console as well
 
 cat("=============================================================\n")
 cat("ECONOMIC DASHBOARD — ANALYSIS SUMMARY\n")
-cat(format(Sys.time(), "%Y-%m-%d %H:%M:%S"), "\n")
+cat("Archived FRED observations. Quarterly GDP repeats within its quarter only.\n")
 cat("=============================================================\n\n")
 
 # =============================================================================
@@ -78,28 +76,22 @@ cat("\n")
 # Values range from -1 (perfect inverse) to +1 (perfect co-movement).
 # =============================================================================
 cat("=============================================================\n")
-cat("CORRELATION MATRIX (pairwise, complete observations)\n")
+cat("CORRELATION MATRIX (complete months across all five series)\n")
 cat("=============================================================\n\n")
 
 cor_matrix <- cor(indicators, use = "complete.obs")
 print(round(cor_matrix, 4))
 cat("\n")
 
-# Plain-English interpretation of the strongest correlations
-cat("--- Key takeaways ---\n")
-cat("GDP vs CPI       :", round(cor_matrix["gdp",      "cpi"],      3),
-    "— as the economy grows, prices tend to rise together.\n")
-cat("GDP vs Sentiment :", round(cor_matrix["gdp",      "sentiment"],3),
-    "— consumers feel better when the economy is larger/stronger.\n")
-cat("UNRATE vs GDP    :", round(cor_matrix["unrate",   "gdp"],      3),
-    "— inverse: higher GDP typically pairs with lower unemployment.\n")
-cat("FEDFUNDS vs CPI  :", round(cor_matrix["fedfunds", "cpi"],      3),
-    "— the Fed tends to raise rates when inflation is higher.\n\n")
+cat("Complete months used for correlations:", sum(complete.cases(indicators)), "\n")
+cat("The matrix compares levels. CPI measures the price index here.\n")
+cat("A negative correlation means the two series tended to move in opposite directions.\n")
+cat("Common trends and repeated quarterly values limit the interpretation.\n\n")
 
 # =============================================================================
 # STEP 4 — LINEAR REGRESSION: unrate ~ gdp + cpi + fedfunds
 # We model unemployment as a function of economic output, prices, and rates.
-# This helps quantify which macro variable most influences joblessness.
+# The model describes contemporaneous relationships within this snapshot.
 # =============================================================================
 cat("=============================================================\n")
 cat("LINEAR REGRESSION: unrate ~ gdp + cpi + fedfunds\n")
@@ -113,41 +105,18 @@ reg_df <- df %>%
 model <- lm(unrate ~ gdp + cpi + fedfunds, data = reg_df)
 print(summary(model))
 
-cat("\n--- Plain-English interpretation ---\n")
-coefs <- coef(summary(model))
-
-# GDP coefficient
-gdp_coef <- round(coefs["gdp", "Estimate"], 6)
-gdp_p    <- round(coefs["gdp", "Pr(>|t|)"], 4)
-cat(sprintf(
-  "GDP       : Each $1B increase in real GDP is associated with a %.6f pp\n            change in unemployment (p=%.4f).\n",
-  gdp_coef, gdp_p))
-
-# CPI coefficient
-cpi_coef <- round(coefs["cpi", "Estimate"], 4)
-cpi_p    <- round(coefs["cpi", "Pr(>|t|)"], 4)
-cat(sprintf(
-  "CPI       : A one-unit rise in the CPI index associates with a %.4f pp\n            change in unemployment (p=%.4f).\n",
-  cpi_coef, cpi_p))
-
-# FEDFUNDS coefficient
-fed_coef <- round(coefs["fedfunds", "Estimate"], 4)
-fed_p    <- round(coefs["fedfunds", "Pr(>|t|)"], 4)
-cat(sprintf(
-  "FEDFUNDS  : A 1pp rise in the fed funds rate associates with a %.4f pp\n            change in unemployment (p=%.4f).\n",
-  fed_coef, fed_p))
-
-# R-squared
-r2 <- round(summary(model)$r.squared, 4)
-cat(sprintf(
-  "\nR-squared : %.4f — these three variables explain %.1f%% of the variance\n            in unemployment over the period.\n",
-  r2, r2 * 100))
-
+cat("\nModel sample:", nobs(model), "complete months.\n")
+cat(sprintf("The model accounts for %.1f%% of the in-sample variation in unemployment.\n",
+            100 * summary(model)$r.squared))
+cat("The coefficients describe associations in levels. Trends, serial dependence and\n")
+cat("repeated quarterly GDP values limit inference from conventional standard errors.\n")
+cat("These estimates do not establish policy effects or forecast accuracy.\n")
 cat("\n=============================================================\n")
 cat("END OF REPORT\n")
 cat("=============================================================\n")
 
 # Close the sink — stops writing to the file
 sink()
+writeLines(trimws(readLines(report_path), which = "right"), report_path)
 
 cat("\nReport saved to:", report_path, "\n")
